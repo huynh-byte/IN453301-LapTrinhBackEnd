@@ -1,0 +1,19 @@
+# .NET build artifacts
+bin/
+obj/
+src/bin/
+src/obj/
+*.user
+*.suo
+
+# Sensitive local configuration (never commit real passwords/connection strings)
+src/appsettings.Development.json
+appsettings.Development.json
+.env
+*.local.json
+
+# OS / IDE
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db
