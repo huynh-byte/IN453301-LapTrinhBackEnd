@@ -1,0 +1,25 @@
+# TODO(bt04-1.1): keep the build context small and free of secrets.
+#   Exclude at least: build output of every project, .git, and the .env file.
+*.md
+
+# Kết quả build của mọi project
+**/bin/
+**/obj/
+# Git, IDE
+.git
+.gitignore
+.vs/
+.idea/
+.vscode/
+*.user
+# Bí mật: tuyệt đối không đưa vào image
+.env
+**/appsettings.Local.json
+**/appsettings.Development.json
+# Những thứ image không cần
+docs/
+scripts/
+nginx/
+public/
+sql/
+compose.yaml
