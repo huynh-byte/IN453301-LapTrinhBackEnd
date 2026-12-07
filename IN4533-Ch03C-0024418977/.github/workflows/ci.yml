@@ -13,4 +13,37 @@ on:
 #   docker  (needs: test):   actions/checkout@v4, then docker build -t eduhub-api:${{ github.sha }} .
 #   A red test must stop the pipeline: the docker job must not run when test fails.
 #   Optional (Challenge T7): job api-test that runs docker compose up -d --build --wait, curl /health, then Newman.
-jobs: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release --collect:"XPlat Code Coverage"
+
+  docker:
+    needs: test        # test đỏ thì job này không chạy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t eduhub-api:${{ github.sha }} .
+
+  api-test:            # T7 (tùy chọn): chạy cả stack thật rồi kiểm thử bằng Newman
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tạo .env với mật khẩu ngẫu nhiên (chỉ dùng trong lần chạy CI)
+        run: echo "DB_PASSWORD=$(openssl rand -hex 16)" > .env
+      - run: docker compose up -d --build --wait
+      - run: curl -fsS http://localhost:5082/health
+      - run: npx -y newman run postman/eduhub.postman_collection.json -e postman/eduhub.postman_environment.json
+      - name: Log của API khi có lỗi
+        if: failure()
+        run: docker compose logs api
+      - if: always()
+        run: docker compose down -v
