@@ -39,11 +39,13 @@ public class MemberService : IMemberService
         if (await _db.Members.AnyAsync(m => m.Email == entity.Email))
         {
             // The email is personal data: it goes in the HTTP response the caller asked for, never in the log.
+            _log.LogWarning("Create member rejected: email already in use");
             return ServiceResult<MemberDto>.Conflict($"Email '{entity.Email}' is already in use.");
         }
 
         _db.Members.Add(entity);
         await _db.SaveChangesAsync();
+        _log.LogInformation("Created member {MemberId}", entity.Id);   // chỉ id: không họ tên, không email
         return ServiceResult<MemberDto>.Ok(entity.ToDto());
     }
 }

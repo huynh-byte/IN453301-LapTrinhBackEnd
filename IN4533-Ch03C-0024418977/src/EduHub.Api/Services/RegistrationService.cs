@@ -47,17 +47,21 @@ public class RegistrationService : IRegistrationService
             .FirstOrDefaultAsync(c => c.Id == courseId);
         if (course is null)
         {
+            _log.LogWarning("Registration rejected: course {CourseId} not found", courseId);
             return ServiceResult<RegistrationDto>.NotFound($"Course {courseId} does not exist.");
         }
 
         var member = await _db.Members.FirstOrDefaultAsync(m => m.Id == memberId);
         if (member is null)
         {
+            _log.LogWarning("Registration rejected: member {MemberId} not found", memberId);
             return ServiceResult<RegistrationDto>.NotFound($"Member {memberId} does not exist.");
         }
 
         if (course.Registrations.Any(r => r.MemberId == memberId))
         {
+            _log.LogWarning("Registration rejected: member {MemberId} already registered for course {CourseId}",
+                memberId, courseId);
             return ServiceResult<RegistrationDto>.Conflict(
                 $"Member {memberId} has already registered for course {courseId}.");
         }
@@ -65,6 +69,8 @@ public class RegistrationService : IRegistrationService
         var active = course.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled);
         if (active >= course.Capacity)
         {
+            _log.LogWarning("Registration rejected: course {CourseId} is full ({Active}/{Capacity})",
+                courseId, active, course.Capacity);
             return ServiceResult<RegistrationDto>.Conflict($"Course {courseId} is full ({course.Capacity} seats).");
         }
 
@@ -84,9 +90,13 @@ public class RegistrationService : IRegistrationService
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             // Two concurrent requests passed the check above; the unique index has the last word.
+            _log.LogWarning(ex, "Registration rejected by the unique index: member {MemberId} in course {CourseId}",
+                memberId, courseId);
             return ServiceResult<RegistrationDto>.Conflict(
                 $"Member {memberId} has already registered for course {courseId}.");
         }
+        _log.LogInformation("Member {MemberId} registered for course {CourseId} as registration {RegistrationId}",
+            memberId, courseId, registration.Id);
         return ServiceResult<RegistrationDto>.Ok(registration.ToDto());
     }
 
@@ -99,6 +109,7 @@ public class RegistrationService : IRegistrationService
             .FirstOrDefaultAsync(r => r.Id == id);
         if (registration is null)
         {
+            _log.LogWarning("Change status rejected: registration {RegistrationId} not found", id);
             return ServiceResult<RegistrationDto>.NotFound($"Registration {id} does not exist.");
         }
 
@@ -109,12 +120,16 @@ public class RegistrationService : IRegistrationService
             (RegistrationStatus.Confirmed, RegistrationStatus.Cancelled);
         if (!allowed)
         {
+            _log.LogWarning("Change status rejected: registration {RegistrationId} cannot go from {From} to {To}",
+                id, registration.Status, newStatus);
             return ServiceResult<RegistrationDto>.Conflict(
                 $"Cannot change a {registration.Status.ToString().ToLowerInvariant()} registration to {newStatus.ToString().ToLowerInvariant()}.");
         }
 
+        var from = registration.Status;
         registration.Status = newStatus;
         await _db.SaveChangesAsync();
+        _log.LogInformation("Registration {RegistrationId} changed from {From} to {To}", id, from, newStatus);
         return ServiceResult<RegistrationDto>.Ok(registration.ToDto());
     }
 }
