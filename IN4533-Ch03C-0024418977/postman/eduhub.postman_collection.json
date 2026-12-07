@@ -1,0 +1,65 @@
+{
+  "info": {
+    "name": "EduHub API (ch03c)",
+    "description": "Kiểm thử API EduHub từ bên ngoài (ch3c-T4). Đã có request 01; em thêm các request còn lại theo de-bai.html rồi xuất lại tệp này. Chạy: npx -y newman run postman/eduhub.postman_collection.json -e postman/eduhub.postman_environment.json",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "courseTitle",
+      "value": ""
+    },
+    {
+      "key": "courseId",
+      "value": ""
+    },
+    {
+      "key": "memberA",
+      "value": ""
+    },
+    {
+      "key": "memberB",
+      "value": ""
+    },
+    {
+      "key": "registrationId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Health",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Body là Healthy\", () => pm.expect(pm.response.text()).to.eql(\"Healthy\"));",
+              "pm.test(\"Có header X-Correlation-Id do server tạo\", () => pm.expect(pm.response.headers.get(\"X-Correlation-Id\")).to.match(/^[0-9a-f]{32}$/));",
+              "pm.test(\"Phản hồi dưới 1000 ms\", () => pm.expect(pm.response.responseTime).to.be.below(1000));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    }
+  ]
+}

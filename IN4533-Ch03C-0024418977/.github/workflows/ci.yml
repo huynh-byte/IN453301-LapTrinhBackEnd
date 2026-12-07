@@ -1,0 +1,16 @@
+# ch3c-T6: pipeline that runs on every push to main and on every pull request into main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# TODO(ch3c-T6): jobs
+#   test    (ubuntu-latest): actions/checkout@v4, actions/setup-dotnet@v4 (10.0.x), then
+#                            dotnet restore, dotnet build --no-restore -c Release, dotnet test --no-build -c Release --collect:"XPlat Code Coverage"
+#   docker  (needs: test):   actions/checkout@v4, then docker build -t eduhub-api:${{ github.sha }} .
+#   A red test must stop the pipeline: the docker job must not run when test fails.
+#   Optional (Challenge T7): job api-test that runs docker compose up -d --build --wait, curl /health, then Newman.
+jobs: {}
