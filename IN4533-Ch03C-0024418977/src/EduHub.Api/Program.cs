@@ -22,6 +22,32 @@ var builder = WebApplication.CreateBuilder(args);
 //   - File sink: CompactJsonFormatter, path = Path.Combine(ctx.HostingEnvironment.ContentRootPath, ctx.Configuration["LogFile:Path"]),
 //     RollingInterval.Day, retainedFileCountLimit from "LogFile:RetainedFiles" (default 14).
 //     An empty LogFile:Path must turn the file sink OFF (containers log to the console only).
+builder.Host.UseSerilog((ctx, services, lc) =>
+{
+    lc.MinimumLevel.Information()
+      .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+      .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
+      .ReadFrom.Services(services)                       // test project cắm CapturingSink vào đây
+      .Enrich.FromLogContext()                           // lấy CorrelationId do middleware đẩy vào
+      .Enrich.WithMachineName()
+      .Enrich.WithProperty("Application", "EduHub.Api")
+      .WriteTo.Console(outputTemplate:
+          "[{Timestamp:HH:mm:ss} {Level:u3}] [{CorrelationId}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
+
+    // Ở Development xem được câu SQL mà EF Core sinh ra
+    if (ctx.HostingEnvironment.IsDevelopment())
+        lc.MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Information);
+
+    // File JSON (mỗi dòng một sự kiện), xoay vòng theo ngày; LogFile:Path rỗng thì tắt (container chỉ log ra console)
+    var logPath = ctx.Configuration["LogFile:Path"];
+    if (!string.IsNullOrWhiteSpace(logPath))
+    {
+        lc.WriteTo.File(new CompactJsonFormatter(),
+            Path.Combine(ctx.HostingEnvironment.ContentRootPath, logPath),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: ctx.Configuration.GetValue("LogFile:RetainedFiles", 14));
+    }
+}, preserveStaticLogger: true);
 
 // Controllers; enums travel as camelCase strings ("pending") instead of numbers.
 builder.Services.AddControllers().AddJsonOptions(o =>
@@ -74,6 +100,7 @@ app.UseStatusCodePages();
 // TODO(ch3c-T1): one summary line per HTTP request:
 //   app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 //   (the explicit Logger makes the middleware use this host's logger instead of the static Log.Logger.)
+app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 app.MapControllers();
 // TODO(ch3c-T5): app.MapHealthChecks("/health");
 app.Run();
