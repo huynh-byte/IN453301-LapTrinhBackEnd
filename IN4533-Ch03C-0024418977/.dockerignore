@@ -1,2 +1,16 @@
 # TODO(ch3c-T5): keep the build context small and free of secrets. At least:
 #   bin/ and obj/ of every project, logs/, TestResults/, tests/, postman/, scripts/, .git/, .github/, .env and *.md
+**/bin/
+**/obj/
+**/logs/
+**/TestResults/
+tests/
+postman/
+scripts/
+.git/
+.github/
+.config/
+.vs/
+.vscode/
+.env
+*.md

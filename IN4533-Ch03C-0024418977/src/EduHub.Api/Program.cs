@@ -62,6 +62,7 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
 // TODO(ch3c-T5): readiness probe: builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<ICourseRepository, CourseRepository>();
@@ -104,6 +105,7 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseSerilogRequestLogging(o => o.Logger = app.Services.GetRequiredService<Serilog.ILogger>());
 app.MapControllers();
 // TODO(ch3c-T5): app.MapHealthChecks("/health");
+app.MapHealthChecks("/health");
 app.Run();
 
 // Lets WebApplicationFactory<Program> in the test project reach this entry point.
