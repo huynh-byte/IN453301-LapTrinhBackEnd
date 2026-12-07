@@ -40,51 +40,97 @@ public class RegistrationsApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public Task Register_Twice_Returns409()
+    public async Task Register_Twice_Returns409()
     {
         // TODO(ch3c-T4): register the same member twice in the same course -> the second call is 409.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(5);
+        var member = await NewMemberAsync();
+
+        var first = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = member });
+        var second = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = member });
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
 
     [Fact]
-    public Task Register_WhenCourseIsFull_Returns409()
+    public async Task Register_WhenCourseIsFull_Returns409()
     {
         // TODO(ch3c-T4): a course with capacity 1; the second member gets 409.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(1);
+        var a = await NewMemberAsync();
+        var b = await NewMemberAsync();
+
+        var first = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = a });
+        var second = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = b });
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
 
     [Fact]
-    public Task Register_MissingCourseOrMember_Returns404()
+    public async Task Register_MissingCourseOrMember_Returns404()
     {
         // TODO(ch3c-T4): course 999999 -> 404; member 999999 -> 404.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(5);
+        var member = await NewMemberAsync();
+
+        var noCourse = await _client.PostJsonAsync("/api/courses/999999/registrations", new { memberId = member });
+        var noMember = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = 999999 });
+
+        Assert.Equal(HttpStatusCode.NotFound, noCourse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, noMember.StatusCode);
     }
 
     [Fact]
-    public Task Register_MemberIdZero_Returns400()
+    public async Task Register_MemberIdZero_Returns400()
     {
         // TODO(ch3c-T4): body { memberId: 0 } -> 400.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(5);
+
+        var response = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public Task Patch_ConfirmThenCancel_Returns200_ThenConfirmAgainReturns409()
+    public async Task Patch_ConfirmThenCancel_Returns200_ThenConfirmAgainReturns409()
     {
         // TODO(ch3c-T4): PATCH /api/registrations/{id} with { status: "confirmed" } -> 200, "cancelled" -> 200, "confirmed" again -> 409.
         //   (_client.PatchAsJsonAsync comes from System.Net.Http.Json.)
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(5);
+        var member = await NewMemberAsync();
+        var created = await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = member });
+        var id = (await created.ReadAsync<RegistrationDto>()).Id;
+
+        var confirm = await _client.PatchAsJsonAsync($"/api/registrations/{id}", new { status = "confirmed" });
+        var cancel = await _client.PatchAsJsonAsync($"/api/registrations/{id}", new { status = "cancelled" });
+        var again = await _client.PatchAsJsonAsync($"/api/registrations/{id}", new { status = "confirmed" });
+
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
+        Assert.Equal(EduHub.Api.Domain.RegistrationStatus.Cancelled, (await cancel.ReadAsync<RegistrationDto>()).Status);
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
     }
 
     [Fact]
-    public Task ListByCourse_FiltersByStatus()
+    public async Task ListByCourse_FiltersByStatus()
     {
         // TODO(ch3c-T4): GET /api/courses/{id}/registrations?status=confirmed returns only confirmed ones.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var course = await NewCourseAsync(5);
+        var a = await NewMemberAsync();
+        var b = await NewMemberAsync();
+        var ra = await (await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = a }))
+            .ReadAsync<RegistrationDto>();
+        await _client.PostJsonAsync($"/api/courses/{course}/registrations", new { memberId = b });
+        await _client.PatchAsJsonAsync($"/api/registrations/{ra.Id}", new { status = "confirmed" });
+
+        var response = await _client.GetAsync($"/api/courses/{course}/registrations?status=confirmed");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await response.ReadAsync<List<RegistrationDto>>();
+        var only = Assert.Single(list);
+        Assert.Equal(ra.Id, only.Id);
+        Assert.Equal(EduHub.Api.Domain.RegistrationStatus.Confirmed, only.Status);
     }
 }

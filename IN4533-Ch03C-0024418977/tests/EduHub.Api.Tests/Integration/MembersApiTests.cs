@@ -27,26 +27,33 @@ public class MembersApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public Task CreateMember_InvalidEmail_Returns400()
+    public async Task CreateMember_InvalidEmail_Returns400()
     {
         // TODO(ch3c-T4): email "not-an-email" -> 400.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var response = await _client.PostJsonAsync("/api/members", new { fullName = "Test Member", email = "not-an-email" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
-    public Task CreateMember_DuplicateEmail_Returns409()
+    public async Task CreateMember_DuplicateEmail_Returns409()
     {
         // TODO(ch3c-T4): create a member, then create another one with the same email -> 409.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var email = NewEmail();
+
+        var first = await _client.PostJsonAsync("/api/members", new { fullName = "First", email });
+        var second = await _client.PostJsonAsync("/api/members", new { fullName = "Second", email });
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
 
     [Fact]
-    public Task GetMember_Missing_Returns404()
+    public async Task GetMember_Missing_Returns404()
     {
         // TODO(ch3c-T4): GET /api/members/999999 -> 404.
-        Assert.Fail("TODO(ch3c-T4)");
-        return Task.CompletedTask;
+        var response = await _client.GetAsync("/api/members/999999");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }
