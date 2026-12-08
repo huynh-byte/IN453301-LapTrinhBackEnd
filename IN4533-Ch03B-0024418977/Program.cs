@@ -71,6 +71,28 @@ builder.Services.AddOutputCache(o => o.AddPolicy(CachePolicies.Catalog, p => p
 //     CircuitBreaker.FailureRatio = 0.5, MinimumThroughput <- CircuitMinimumThroughput,
 //     SamplingDuration <- CircuitSamplingSeconds, BreakDuration <- CircuitBreakSeconds
 //   (usings: Microsoft.Extensions.Http.Resilience, Polly)
+var weather = cfg.GetSection("Weather");
+builder.Services.AddHttpClient<WeatherClient>(client =>
+    {
+        client.BaseAddress = new Uri(weather["BaseUrl"]!);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EduHub/1.0");
+    })
+    .AddStandardResilienceHandler(o =>
+    {
+        o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(weather.GetValue("AttemptTimeoutSeconds", 5));
+        o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(weather.GetValue("TotalTimeoutSeconds", 20));
+
+        o.Retry.MaxRetryAttempts = weather.GetValue("MaxRetryAttempts", 3);
+        o.Retry.Delay = TimeSpan.FromMilliseconds(weather.GetValue("RetryDelayMs", 1000));
+        o.Retry.BackoffType = DelayBackoffType.Exponential;
+        o.Retry.UseJitter = true;
+        o.Retry.DisableForUnsafeHttpMethods();           // không tự gửi lại POST/PUT/DELETE
+
+        o.CircuitBreaker.FailureRatio = 0.5;
+        o.CircuitBreaker.MinimumThroughput = weather.GetValue("CircuitMinimumThroughput", 10);
+        o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(weather.GetValue("CircuitSamplingSeconds", 30));
+        o.CircuitBreaker.BreakDuration = TimeSpan.FromSeconds(weather.GetValue("CircuitBreakSeconds", 5));
+    });
 if (builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<FakeWeatherState>();         // local stand-in for the weather API (given)
 

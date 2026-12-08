@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+
 namespace EduHub.Api.Weather;
 
 /// <summary>Typed client for the weather API. The HttpClient comes from IHttpClientFactory (see Program.cs).</summary>
@@ -11,7 +13,8 @@ public class WeatherClient(HttpClient http)
     //   Do not catch exceptions here: the controller maps them to 502/503/504.
     public Task<WeatherResponse?> GetCurrentAsync(double lat, double lon, CancellationToken ct = default)
     {
-        _ = (http, Fields);   // remove this line when you implement the method
-        throw new NotImplementedException("TODO(ch3b-T4)");
+        // Invariant: máy cài tiếng Việt sẽ viết 10.46 thành "10,46" nếu dùng $"..." thường
+        var url = FormattableString.Invariant($"v1/forecast?latitude={lat}&longitude={lon}&{Fields}");
+        return http.GetFromJsonAsync<WeatherResponse>(url, ct);
     }
 }
