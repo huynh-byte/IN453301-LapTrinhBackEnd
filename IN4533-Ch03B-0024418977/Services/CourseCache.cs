@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EduHub.Api.Dtos;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -64,13 +65,60 @@ public sealed class CourseCache : ICourseCache
     //   3. GetStringAsync(key): on a hit, JsonSerializer.Deserialize<List<CourseDetailDto>> and return it (no SQL).
     //   4. on a miss call load() and SetStringAsync(key, JsonSerializer.Serialize(list), TTL 2 minutes absolute).
     //   5. a Redis outage must not take the API down: wrap the cache calls in try/catch, log a warning, fall back to load().
-    public Task<IReadOnlyList<CourseDetailDto>> GetOrLoadListAsync(
+    public async Task<IReadOnlyList<CourseDetailDto>> GetOrLoadListAsync(
         string? search, int page, int size, Func<Task<IReadOnlyList<CourseDetailDto>>> load)
-        => load();
+    {
+        var term = Uri.EscapeDataString((search ?? "").Trim().ToLowerInvariant());
+        if (term.Length > 100)
+            return await load();                             // từ khoá quá dài: không đưa vào cache
+
+        string key;
+        try
+        {
+            var version = await _distributed.GetStringAsync(VersionKey) ?? "0";
+            key = $"courses:list:v{version}:{term}:{page}:{size}";
+            var json = await _distributed.GetStringAsync(key);
+            if (json is not null)
+                return JsonSerializer.Deserialize<List<CourseDetailDto>>(json)!;   // hit: không chạy SQL
+        }
+        catch (Exception ex)
+        {
+            // Redis hỏng thì API vẫn chạy, chỉ chậm hơn vì đọc thẳng CSDL
+            _logger.LogWarning(ex, "Redis unavailable, reading the course list from the database");
+            return await load();
+        }
+
+        var list = await load();
+        try
+        {
+            await _distributed.SetStringAsync(key, JsonSerializer.Serialize(list), new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2),
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not store the course list in Redis");
+        }
+        return list;
+    }
 
     // TODO(ch3b-T2): invalidation. Write a new random version (Guid.NewGuid().ToString("N")) to VersionKey with an
     //   absolute expiry of 1 day. Every list key built from the old version is never read again. Catch and log
     //   exceptions here too: a failed invalidation must not turn a successful write into a 500.
-    public Task InvalidateListsAsync()
-        => Task.CompletedTask;
+    public async Task InvalidateListsAsync()
+    {
+        try
+        {
+            await _distributed.SetStringAsync(VersionKey, Guid.NewGuid().ToString("N"), new DistributedCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(1),
+            });
+        }
+        catch (Exception ex)
+        {
+            // Ghi CSDL đã thành công: lỗi Redis không được biến nó thành 500
+            _logger.LogWarning(ex, "Could not invalidate the cached course lists");
+        }
+    }
 }

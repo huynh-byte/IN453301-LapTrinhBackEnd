@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EduHub.Api.Data;
@@ -5,8 +6,16 @@ using EduHub.Api.Diagnostics;
 using EduHub.Api.Domain;
 using EduHub.Api.FakeWeather;
 using EduHub.Api.Middleware;
+using EduHub.Api.Caching;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
+using EduHub.Api.Weather;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Http.Resilience;
+using Microsoft.IdentityModel.Tokens;
+using Polly;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,7 +48,11 @@ builder.Services.AddSingleton<ICourseCache, CourseCache>();               // sin
 // TODO(ch3b-T2): replace the in-process placeholder below with Redis:
 //   builder.Services.AddStackExchangeRedisCache(o => { o.Configuration = cfg["Redis:ConnectionString"]; o.InstanceName = "eduhub:"; });
 //   (docker compose up -d starts Redis on localhost:6379; the package is already in the .csproj)
-builder.Services.AddDistributedMemoryCache();
+builder.Services.AddStackExchangeRedisCache(o =>
+{
+    o.Configuration = cfg["Redis:ConnectionString"];
+    o.InstanceName = "eduhub:";
+});
 
 // ---- ch3b-T3: Output Caching -----------------------------------------------------------------
 // TODO(ch3b-T3): builder.Services.AddOutputCache(...) with a policy named CachePolicies.Catalog:
