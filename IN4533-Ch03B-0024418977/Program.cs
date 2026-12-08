@@ -99,12 +99,42 @@ if (builder.Environment.IsDevelopment())
 // ---- ch3b-T5: Identity + JWT -----------------------------------------------------------------
 // TODO(ch3b-T5): builder.Services.AddIdentityCore<ApplicationUser>(o => { Password.RequiredLength = 8; User.RequireUniqueEmail = true;
 //   Lockout.MaxFailedAccessAttempts = 5; }).AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>();
+builder.Services.AddIdentityCore<ApplicationUser>(o =>
+    {
+        o.Password.RequiredLength = 8;
+        o.User.RequireUniqueEmail = true;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>();
 // TODO(ch3b-T5): builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
 // TODO(ch3b-T5): read Jwt:SecretKey (fail at start-up if it is missing and !EF.IsDesignTime), then
 //   builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
 //   { ValidateIssuer, ValidIssuer, ValidateAudience, ValidAudience, ValidateLifetime = true, ValidateIssuerSigningKey = true,
 //     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)), ClockSkew = TimeSpan.FromMinutes(1) });
+var secret = cfg["Jwt:SecretKey"];
+if (string.IsNullOrWhiteSpace(secret))
+{
+    // Thiếu khoá ký thì dừng ngay lúc khởi động (trừ khi "dotnet ef" đang đọc file này)
+    if (!EF.IsDesignTime)
+        throw new InvalidOperationException("Jwt:SecretKey is missing. Set it in user-secrets or an environment variable.");
+    secret = new string('x', 32);
+}
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o => o.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = cfg["Jwt:Issuer"],
+        ValidateAudience = true,
+        ValidAudience = cfg["Jwt:Audience"],
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+        ClockSkew = TimeSpan.FromMinutes(1),
+    });
 // TODO(ch3b-T5): builder.Services.AddAuthorization();   // needed by [Authorize] on GET /api/auth/me (T6 adds the named policies)
+builder.Services.AddAuthorization();
 
 // ---- ch3b-T6: authorization policies + CORS (needs T5) ----------------------------------
 // TODO(ch3b-T6): builder.Services.AddAuthorizationBuilder()
@@ -133,6 +163,7 @@ if (app.Environment.IsDevelopment() && !EF.IsDesignTime)
     await DbSeeder.SeedAsync(db);
     // TODO(ch3b-T5): after Identity is registered, add: await IdentitySeeder.SeedAsync(scope.ServiceProvider, cfg);
     //   (creates the roles Admin and Member and the sample administrator from Seed:Admin in appsettings.Development.json)
+    await IdentitySeeder.SeedAsync(scope.ServiceProvider, cfg);
 }
 
 app.UseExceptionHandler();
@@ -142,6 +173,8 @@ app.UseMiddleware<RequestTimingMiddleware>();
 // TODO(ch3b-T5): app.UseAuthentication();                  // "who are you?"
 // TODO(ch3b-T5): app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
 // TODO(ch3b-T3): app.UseOutputCache();                     // after CORS and authorization
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseOutputCache();
 app.MapControllers();
 app.Run();

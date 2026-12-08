@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using EduHub.Api.Data;
 using EduHub.Api.Dtos;
 using EduHub.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,20 +19,67 @@ public class AuthController(UserManager<ApplicationUser> users, ITokenService to
     //     "Password" and return ValidationProblem(ModelState) -> 400 problem+json.
     //   - users.AddToRoleAsync(user, IdentitySeeder.MemberRole); return 201 with a UserDto (Created("/api/auth/me", dto)).
     [HttpPost("register")]
-    public Task<IActionResult> Register(RegisterRequest request)
+    [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Register(RegisterRequest request)
     {
-        _ = (users, tokens);   // remove this line when you implement the actions
-        throw new NotImplementedException("TODO(ch3b-T5)");
+        var email = request.Email.Trim().ToLowerInvariant();
+        if (await users.FindByEmailAsync(email) is not null)
+            return Problem(title: "Conflict", detail: "This email is already registered.",
+                statusCode: StatusCodes.Status409Conflict);
+
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
+        };
+        var created = await users.CreateAsync(user, request.Password);   // Identity tự băm mật khẩu
+        if (!created.Succeeded)
+        {
+            foreach (var error in created.Errors)
+                ModelState.AddModelError(nameof(RegisterRequest.Password), error.Description);
+            return ValidationProblem(ModelState);
+        }
+
+        await users.AddToRoleAsync(user, IdentitySeeder.MemberRole);
+        var dto = new UserDto(user.Id, email, user.FirstName, user.LastName, [IdentitySeeder.MemberRole]);
+        return Created("/api/auth/me", dto);
     }
 
     // TODO(ch3b-T5): login. FindByEmailAsync + CheckPasswordAsync. Wrong email and wrong password must give the SAME 401
     //   Problem Details (do not reveal which emails exist). On success: tokens.CreateAccessTokenAsync(user) and
     //   Ok(new TokenResponse(token.Token, token.ExpiresAt)).
     [HttpPost("login")]
-    public Task<IActionResult> Login(LoginRequest request) => throw new NotImplementedException("TODO(ch3b-T5)");
+    [ProducesResponseType<TokenResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Login(LoginRequest request)
+    {
+        var user = await users.FindByEmailAsync(request.Email.Trim().ToLowerInvariant());
+        if (user is null || !await users.CheckPasswordAsync(user, request.Password))
+            // Sai email hay sai mật khẩu đều cùng một câu trả lời: không để lộ email nào đã có tài khoản
+            return Problem(title: "Unauthorized", detail: "Invalid email or password.",
+                statusCode: StatusCodes.Status401Unauthorized);
+
+        var token = await tokens.CreateAccessTokenAsync(user);
+        return Ok(new TokenResponse(token.Token, token.ExpiresAt));
+    }
 
     // TODO(ch3b-T5): [Authorize] this action, then return Ok(new MeDto(userId, email, roles, isAdmin)) read from the validated
     //   token (User.FindFirstValue(ClaimTypes.NameIdentifier), User.FindAll(ClaimTypes.Role), User.IsInRole("Admin")).
+    [Authorize]
     [HttpGet("me")]
-    public IActionResult Me() => throw new NotImplementedException("TODO(ch3b-T5)");
+    [ProducesResponseType<MeDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public IActionResult Me()
+    {
+        var roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList();
+        return Ok(new MeDto(
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
+            User.FindFirstValue(ClaimTypes.Email),
+            roles,
+            User.IsInRole(IdentitySeeder.AdminRole)));
+    }
 }
