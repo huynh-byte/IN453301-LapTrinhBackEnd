@@ -57,6 +57,10 @@ builder.Services.AddStackExchangeRedisCache(o =>
 // ---- ch3b-T3: Output Caching -----------------------------------------------------------------
 // TODO(ch3b-T3): builder.Services.AddOutputCache(...) with a policy named CachePolicies.Catalog:
 //   Expire(60 seconds), Tag(CachePolicies.CoursesTag), SetVaryByHeader("Origin"). Then app.UseOutputCache() below.
+builder.Services.AddOutputCache(o => o.AddPolicy(CachePolicies.Catalog, p => p
+    .Expire(TimeSpan.FromSeconds(60))
+    .Tag(CachePolicies.CoursesTag)
+    .SetVaryByHeader("Origin")));
 
 // ---- ch3b-T4: typed HttpClient + resilience --------------------------------------------------
 // TODO(ch3b-T4): builder.Services.AddHttpClient<WeatherClient>(client => { BaseAddress = new Uri(cfg["Weather:BaseUrl"]!); UserAgent "EduHub/1.0" })
@@ -116,5 +120,6 @@ app.UseMiddleware<RequestTimingMiddleware>();
 // TODO(ch3b-T5): app.UseAuthentication();                  // "who are you?"
 // TODO(ch3b-T5): app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
 // TODO(ch3b-T3): app.UseOutputCache();                     // after CORS and authorization
+app.UseOutputCache();
 app.MapControllers();
 app.Run();
