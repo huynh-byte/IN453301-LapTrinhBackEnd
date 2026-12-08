@@ -34,14 +34,27 @@ public sealed class CourseCache : ICourseCache
     //   2. otherwise call load(); store a NON-null result with MemoryCacheEntryOptions:
     //      AbsoluteExpirationRelativeToNow = 5 minutes and SlidingExpiration = 1 minute.
     //   3. never cache "not found" (null): the course may be created a second later.
-    public Task<CourseDetailDto?> GetOrLoadDetailAsync(int id, Func<Task<CourseDetailDto?>> load)
-        => load();
+    public async Task<CourseDetailDto?> GetOrLoadDetailAsync(int id, Func<Task<CourseDetailDto?>> load)
+    {
+        var key = DetailKey(id);
+        if (_memory.TryGetValue(key, out CourseDetailDto? cached))
+            return cached;                                   // hit: không chạy câu SQL nào
+
+        var dto = await load();
+        if (dto is not null)                                 // không cache "không tìm thấy"
+        {
+            _memory.Set(key, dto, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+                SlidingExpiration = TimeSpan.FromMinutes(1),
+            });
+        }
+        return dto;
+    }
 
     // TODO(ch3b-T1): invalidation. Remove DetailKey(id) from _memory. CourseService calls this after PUT and DELETE,
     //   RegistrationService after every change of a registration (it changes RegisteredCount).
-    public void RemoveDetail(int id)
-    {
-    }
+    public void RemoveDetail(int id) => _memory.Remove(DetailKey(id));
 
     // ---- ch3b-T2: IDistributedCache (Redis), cache-aside with a version key ----
 
