@@ -140,8 +140,16 @@ builder.Services.AddAuthorization();
 // TODO(ch3b-T6): builder.Services.AddAuthorizationBuilder()
 //   .AddPolicy(AuthPolicies.AdminOnly, p => p.RequireRole(IdentitySeeder.AdminRole))
 //   .AddPolicy(AuthPolicies.CanDeleteCourses, p => p.RequireClaim(IdentitySeeder.PermissionClaim, IdentitySeeder.CoursesDeletePermission));
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthPolicies.AdminOnly, p => p.RequireRole(IdentitySeeder.AdminRole))
+    .AddPolicy(AuthPolicies.CanDeleteCourses, p => p.RequireClaim(IdentitySeeder.PermissionClaim, IdentitySeeder.CoursesDeletePermission));
 // TODO(ch3b-T6): builder.Services.AddCors(o => o.AddPolicy(AuthPolicies.CorsFrontend, p => p.WithOrigins(<Cors:AllowedOrigins from appsettings>)
 //   .AllowAnyHeader().AllowAnyMethod())). Exact origins only (the IN4529 front-end runs on http://localhost:5173): never AllowAnyOrigin.
+var origins = cfg.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddPolicy(AuthPolicies.CorsFrontend, p => p
+    .WithOrigins(origins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
 
 var app = builder.Build();
 
@@ -173,6 +181,7 @@ app.UseMiddleware<RequestTimingMiddleware>();
 // TODO(ch3b-T5): app.UseAuthentication();                  // "who are you?"
 // TODO(ch3b-T5): app.UseAuthorization();                   // "what may you do?"  (always after UseAuthentication)
 // TODO(ch3b-T3): app.UseOutputCache();                     // after CORS and authorization
+app.UseCors(AuthPolicies.CorsFrontend);
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseOutputCache();

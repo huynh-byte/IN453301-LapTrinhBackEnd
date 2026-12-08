@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using EduHub.Api.Caching;
 using EduHub.Api.Dtos;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 
@@ -56,9 +58,12 @@ public class CoursesController : ControllerBase
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)] (401 without a token, 403 for a Member).
     // TODO(ch3b-T3): after a successful create, await _outputCache.EvictByTagAsync(CachePolicies.CoursesTag, ct)
     //   (add a CancellationToken parameter); the catalog must show the new course immediately.
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPost]
     [ProducesResponseType<CourseDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(CreateCourseRequest request, CancellationToken ct)
     {
@@ -71,9 +76,12 @@ public class CoursesController : ControllerBase
 
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.AdminOnly)].
     // TODO(ch3b-T3): evict the "courses" tag after a successful update.
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpPut("{id:int}")]
     [ProducesResponseType<CourseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(int id, UpdateCourseRequest request, CancellationToken ct)
@@ -86,8 +94,11 @@ public class CoursesController : ControllerBase
 
     // TODO(ch3b-T6): [Authorize(Policy = AuthPolicies.CanDeleteCourses)] (the token must carry Permission = courses.delete).
     // TODO(ch3b-T3): evict the "courses" tag after a successful delete.
+    [Authorize(Policy = AuthPolicies.CanDeleteCourses)]
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)

@@ -1,6 +1,8 @@
 using EduHub.Api.Domain;
 using EduHub.Api.Dtos;
+using EduHub.Api.Security;
 using EduHub.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EduHub.Api.Controllers;
@@ -8,6 +10,8 @@ namespace EduHub.Api.Controllers;
 [ApiController]
 // TODO(ch3b-T6): [Authorize] on the whole controller (any signed-in user may register), and
 //   [Authorize(Policy = AuthPolicies.AdminOnly)] on GetByCourse (registrations show member names).
+[Authorize]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 [Route("api")]
 public class RegistrationsController : ControllerBase
 {
@@ -15,7 +19,9 @@ public class RegistrationsController : ControllerBase
     public RegistrationsController(IRegistrationService registrations) => _registrations = registrations;
 
     /// <summary>Registrations of one course, optionally filtered by status.</summary>
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [HttpGet("courses/{courseId:int}/registrations")]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<IReadOnlyList<RegistrationDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetByCourse(int courseId, [FromQuery] RegistrationStatus? status)
